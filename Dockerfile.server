@@ -1,0 +1,15 @@
+FROM node:20-alpine
+
+WORKDIR /app/server
+
+COPY server/package*.json ./
+RUN npm install
+
+COPY server/prisma ./prisma/
+RUN npx prisma generate
+
+COPY server/ .
+
+EXPOSE 5000
+
+CMD ["npx", "tsx", "watch", "src/index.ts"]
