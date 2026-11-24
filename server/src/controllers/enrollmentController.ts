@@ -6,46 +6,29 @@ import { AuthRequest } from '../types';
 export class EnrollmentController {
   static async enroll(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { courseId } = req.params;
+      const courseId = String(req.params.courseId);
       const userId = req.user!.userId;
 
       const course = await prisma.course.findUnique({ where: { id: courseId } });
-      if (!course) {
-        sendError(res, 'Course not found.', 404);
-        return;
-      }
-
-      if (course.status !== 'PUBLISHED') {
-        sendError(res, 'Course is not available for enrollment.', 400);
-        return;
-      }
+      if (!course) { sendError(res, 'Course not found.', 404); return; }
+      if (course.status !== 'PUBLISHED') { sendError(res, 'Course is not available for enrollment.', 400); return; }
 
       const existing = await prisma.enrollment.findUnique({
         where: { userId_courseId: { userId, courseId } },
       });
+      if (existing) { sendError(res, 'Already enrolled in this course.', 409); return; }
 
-      if (existing) {
-        sendError(res, 'Already enrolled in this course.', 409);
-        return;
-      }
-
-      // For paid courses, check payment (simplified — in production, enforce Stripe checkout)
       if (Number(course.price) > 0) {
         const payment = await prisma.payment.findFirst({
-          where: { userId, courseId, status: 'COMPLETED' },
+          where: { userId, courseId: String(courseId), status: 'COMPLETED' },
         });
-        if (!payment) {
-          sendError(res, 'Payment required to enroll in this course.', 402);
-          return;
-        }
+        if (!payment) { sendError(res, 'Payment required to enroll in this course.', 402); return; }
       }
 
       const enrollment = await prisma.enrollment.create({
         data: { userId, courseId },
         include: {
-          course: {
-            select: { id: true, title: true, thumbnail: true },
-          },
+          course: { select: { id: true, title: true, thumbnail: true } },
         },
       });
 
@@ -63,16 +46,13 @@ export class EnrollmentController {
         include: {
           course: {
             include: {
-              instructor: {
-                select: { id: true, name: true, avatar: true },
-              },
+              instructor: { select: { id: true, name: true, avatar: true } },
               _count: { select: { modules: true } },
             },
           },
         },
         orderBy: { enrolledAt: 'desc' },
       });
-
       sendSuccess(res, enrollments);
     } catch (error) {
       console.error('GetMyEnrollments error:', error);
@@ -82,7 +62,7 @@ export class EnrollmentController {
 
   static async updateProgress(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { lessonId } = req.params;
+      const lessonId = String(req.params.lessonId);
       const { completed, watchTime } = req.body;
       const userId = req.user!.userId;
 
@@ -91,32 +71,17 @@ export class EnrollmentController {
         include: { module: { include: { course: true } } },
       });
 
-      if (!lesson) {
-        sendError(res, 'Lesson not found.', 404);
-        return;
-      }
+      if (!lesson) { sendError(res, 'Lesson not found.', 404); return; }
 
+      const courseId = lesson.module.course.id;
       const enrollment = await prisma.enrollment.findUnique({
-        where: {
-          userId_courseId: {
-            userId,
-            courseId: lesson.module.course.id,
-          },
-        },
+        where: { userId_courseId: { userId, courseId } },
       });
 
-      if (!enrollment) {
-        sendError(res, 'Not enrolled in this course.', 403);
-        return;
-      }
+      if (!enrollment) { sendError(res, 'Not enrolled in this course.', 403); return; }
 
       const progress = await prisma.progress.upsert({
-        where: {
-          enrollmentId_lessonId: {
-            enrollmentId: enrollment.id,
-            lessonId,
-          },
-        },
+        where: { enrollmentId_lessonId: { enrollmentId: enrollment.id, lessonId } },
         create: {
           enrollmentId: enrollment.id,
           lessonId,
@@ -131,18 +96,12 @@ export class EnrollmentController {
         },
       });
 
-      // Recalculate enrollment progress percentage
-      const course = lesson.module.course;
       const totalLessons = await prisma.lesson.count({
-        where: { module: { courseId: course.id } },
+        where: { module: { courseId } },
       });
       const completedLessons = await prisma.progress.count({
-        where: {
-          enrollmentId: enrollment.id,
-          completed: true,
-        },
+        where: { enrollmentId: enrollment.id, completed: true },
       });
-
       const progressPct = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
 
       await prisma.enrollment.update({
@@ -163,7 +122,7 @@ export class EnrollmentController {
 
   static async getCourseProgress(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { courseId } = req.params;
+      const courseId = String(req.params.courseId);
       const userId = req.user!.userId;
 
       const enrollment = await prisma.enrollment.findUnique({
@@ -171,19 +130,13 @@ export class EnrollmentController {
         include: {
           progress: {
             include: {
-              lesson: {
-                select: { id: true, title: true, type: true, order: true },
-              },
+              lesson: { select: { id: true, title: true, type: true, order: true } },
             },
           },
         },
       });
 
-      if (!enrollment) {
-        sendError(res, 'Not enrolled in this course.', 404);
-        return;
-      }
-
+      if (!enrollment) { sendError(res, 'Not enrolled in this course.', 404); return; }
       sendSuccess(res, enrollment);
     } catch (error) {
       console.error('GetCourseProgress error:', error);

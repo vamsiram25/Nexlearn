@@ -10,14 +10,9 @@ export class LiveClassController {
       const { title, description, scheduledAt, duration, courseId } = req.body;
 
       const course = await prisma.course.findUnique({ where: { id: courseId } });
-      if (!course) {
-        sendError(res, 'Course not found.', 404);
-        return;
-      }
-
+      if (!course) { sendError(res, 'Course not found.', 404); return; }
       if (course.instructorId !== req.user!.userId && req.user!.role !== 'ADMIN') {
-        sendError(res, 'Not authorized.', 403);
-        return;
+        sendError(res, 'Not authorized.', 403); return;
       }
 
       const liveClass = await prisma.liveClass.create({
@@ -45,7 +40,8 @@ export class LiveClassController {
 
   static async getAll(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { courseId, status } = req.query;
+      const courseId = req.query.courseId ? String(req.query.courseId) : undefined;
+      const status = req.query.status ? String(req.query.status) : undefined;
 
       const where: any = {};
       if (courseId) where.courseId = courseId;
@@ -70,26 +66,21 @@ export class LiveClassController {
 
   static async getById(req: AuthRequest, res: Response): Promise<void> {
     try {
+      const id = String(req.params.id);
       const liveClass = await prisma.liveClass.findUnique({
-        where: { id: req.params.id },
+        where: { id },
         include: {
           course: { select: { id: true, title: true } },
           instructor: { select: { id: true, name: true, avatar: true } },
           chatMessages: {
-            include: {
-              user: { select: { id: true, name: true, avatar: true } },
-            },
+            include: { user: { select: { id: true, name: true, avatar: true } } },
             orderBy: { sentAt: 'asc' },
             take: 100,
           },
         },
       });
 
-      if (!liveClass) {
-        sendError(res, 'Live class not found.', 404);
-        return;
-      }
-
+      if (!liveClass) { sendError(res, 'Live class not found.', 404); return; }
       sendSuccess(res, liveClass);
     } catch (error) {
       console.error('GetById live class error:', error);
@@ -99,25 +90,16 @@ export class LiveClassController {
 
   static async updateStatus(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { status } = req.body;
 
       const liveClass = await prisma.liveClass.findUnique({ where: { id } });
-      if (!liveClass) {
-        sendError(res, 'Live class not found.', 404);
-        return;
-      }
-
+      if (!liveClass) { sendError(res, 'Live class not found.', 404); return; }
       if (liveClass.instructorId !== req.user!.userId && req.user!.role !== 'ADMIN') {
-        sendError(res, 'Not authorized.', 403);
-        return;
+        sendError(res, 'Not authorized.', 403); return;
       }
 
-      const updated = await prisma.liveClass.update({
-        where: { id },
-        data: { status },
-      });
-
+      const updated = await prisma.liveClass.update({ where: { id }, data: { status } });
       sendSuccess(res, updated, 'Live class status updated.');
     } catch (error) {
       console.error('UpdateStatus error:', error);
@@ -127,43 +109,19 @@ export class LiveClassController {
 
   static async join(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
 
-      const liveClass = await prisma.liveClass.findUnique({
-        where: { id },
-        include: { course: true },
-      });
+      const liveClass = await prisma.liveClass.findUnique({ where: { id } });
+      if (!liveClass) { sendError(res, 'Live class not found.', 404); return; }
 
-      if (!liveClass) {
-        sendError(res, 'Live class not found.', 404);
-        return;
-      }
-
-      // Verify enrollment (instructors and admins can always join)
       if (req.user!.role === 'STUDENT') {
         const enrollment = await prisma.enrollment.findUnique({
-          where: {
-            userId_courseId: {
-              userId: req.user!.userId,
-              courseId: liveClass.courseId,
-            },
-          },
+          where: { userId_courseId: { userId: req.user!.userId, courseId: liveClass.courseId } },
         });
-
-        if (!enrollment) {
-          sendError(res, 'Not enrolled in this course.', 403);
-          return;
-        }
+        if (!enrollment) { sendError(res, 'Not enrolled in this course.', 403); return; }
       }
 
-      // In production: generate LiveKit token here
-      // const token = generateLiveKitToken(req.user!, liveClass.roomId);
-
-      sendSuccess(res, {
-        roomId: liveClass.roomId,
-        // token,
-        liveClass,
-      }, 'Joined live class.');
+      sendSuccess(res, { roomId: liveClass.roomId, liveClass }, 'Joined live class.');
     } catch (error) {
       console.error('Join live class error:', error);
       sendError(res, 'Failed to join live class.');

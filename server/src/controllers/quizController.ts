@@ -9,14 +9,9 @@ export class QuizController {
       const { title, description, passingScore, timeLimit, courseId, moduleId, questions } = req.body;
 
       const course = await prisma.course.findUnique({ where: { id: courseId } });
-      if (!course) {
-        sendError(res, 'Course not found.', 404);
-        return;
-      }
-
+      if (!course) { sendError(res, 'Course not found.', 404); return; }
       if (course.instructorId !== req.user!.userId && req.user!.role !== 'ADMIN') {
-        sendError(res, 'Not authorized.', 403);
-        return;
+        sendError(res, 'Not authorized.', 403); return;
       }
 
       const quiz = await prisma.quiz.create({
@@ -38,9 +33,7 @@ export class QuizController {
             })),
           },
         },
-        include: {
-          questions: { orderBy: { order: 'asc' } },
-        },
+        include: { questions: { orderBy: { order: 'asc' } } },
       });
 
       sendSuccess(res, quiz, 'Quiz created successfully.', 201);
@@ -52,32 +45,20 @@ export class QuizController {
 
   static async getById(req: Request, res: Response): Promise<void> {
     try {
+      const id = String(req.params.id);
       const quiz = await prisma.quiz.findUnique({
-        where: { id: req.params.id },
+        where: { id },
         include: {
           questions: {
             orderBy: { order: 'asc' },
-            select: {
-              id: true,
-              text: true,
-              options: true,
-              points: true,
-              order: true,
-              // Don't send correctOption to students
-            },
+            select: { id: true, text: true, options: true, points: true, order: true },
           },
-          course: {
-            select: { id: true, title: true },
-          },
+          course: { select: { id: true, title: true } },
           _count: { select: { attempts: true } },
         },
       });
 
-      if (!quiz) {
-        sendError(res, 'Quiz not found.', 404);
-        return;
-      }
-
+      if (!quiz) { sendError(res, 'Quiz not found.', 404); return; }
       sendSuccess(res, quiz);
     } catch (error) {
       console.error('GetById quiz error:', error);
@@ -87,46 +68,30 @@ export class QuizController {
 
   static async submitAttempt(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
-      const { answers } = req.body; // Array of { questionId, selectedOption }
+      const id = String(req.params.id);
+      const { answers } = req.body;
       const userId = req.user!.userId;
 
       const quiz = await prisma.quiz.findUnique({
         where: { id },
         include: { questions: true },
       });
+      if (!quiz) { sendError(res, 'Quiz not found.', 404); return; }
 
-      if (!quiz) {
-        sendError(res, 'Quiz not found.', 404);
-        return;
-      }
-
-      // Check enrollment
       const enrollment = await prisma.enrollment.findUnique({
         where: { userId_courseId: { userId, courseId: quiz.courseId } },
       });
+      if (!enrollment) { sendError(res, 'Not enrolled in this course.', 403); return; }
 
-      if (!enrollment) {
-        sendError(res, 'Not enrolled in this course.', 403);
-        return;
-      }
-
-      // Grade the quiz
       let score = 0;
       let totalScore = 0;
       const gradedAnswers = answers.map((answer: { questionId: string; selectedOption: number }) => {
         const question = quiz.questions.find((q) => q.id === answer.questionId);
         if (!question) return null;
-
         totalScore += question.points;
         const isCorrect = answer.selectedOption === question.correctOption;
         if (isCorrect) score += question.points;
-
-        return {
-          questionId: answer.questionId,
-          selectedOption: answer.selectedOption,
-          isCorrect,
-        };
+        return { questionId: answer.questionId, selectedOption: answer.selectedOption, isCorrect };
       }).filter(Boolean);
 
       const percentage = totalScore > 0 ? Math.round((score / totalScore) * 100) : 0;
@@ -141,35 +106,21 @@ export class QuizController {
           percentage,
           passed,
           finishedAt: new Date(),
-          answers: {
-            create: gradedAnswers as any[],
-          },
+          answers: { create: gradedAnswers as any[] },
         },
         include: {
           answers: {
             include: {
               question: {
-                select: {
-                  id: true,
-                  text: true,
-                  options: true,
-                  correctOption: true,
-                  explanation: true,
-                  points: true,
-                },
+                select: { id: true, text: true, options: true, correctOption: true, explanation: true, points: true },
               },
             },
           },
         },
       });
 
-      sendSuccess(res, {
-        attempt,
-        score,
-        totalScore,
-        percentage,
-        passed,
-      }, passed ? 'Quiz passed!' : 'Quiz not passed. Try again.');
+      sendSuccess(res, { attempt, score, totalScore, percentage, passed },
+        passed ? 'Quiz passed!' : 'Quiz not passed. Try again.');
     } catch (error) {
       console.error('SubmitAttempt error:', error);
       sendError(res, 'Failed to submit quiz.');
@@ -178,7 +129,7 @@ export class QuizController {
 
   static async getAttempts(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const userId = req.user!.userId;
 
       const attempts = await prisma.quizAttempt.findMany({
@@ -204,16 +155,12 @@ export class QuizController {
 
   static async getCourseQuizzes(req: Request, res: Response): Promise<void> {
     try {
-      const { courseId } = req.params;
-
+      const courseId = String(req.params.courseId);
       const quizzes = await prisma.quiz.findMany({
         where: { courseId },
-        include: {
-          _count: { select: { questions: true, attempts: true } },
-        },
+        include: { _count: { select: { questions: true, attempts: true } } },
         orderBy: { createdAt: 'asc' },
       });
-
       sendSuccess(res, quizzes);
     } catch (error) {
       console.error('GetCourseQuizzes error:', error);

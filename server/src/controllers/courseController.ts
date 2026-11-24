@@ -1,29 +1,24 @@
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
 import { sendSuccess, sendError } from '../utils/apiResponse';
-import { AuthRequest, CourseFilters } from '../types';
-import { Prisma } from '@prisma/client';
+import { AuthRequest } from '../types';
 
 export class CourseController {
   static async getAll(req: Request, res: Response): Promise<void> {
     try {
-      const {
-        page = '1',
-        limit = '12',
-        search,
-        category,
-        level,
-        sortBy = 'createdAt',
-        sortOrder = 'desc',
-        minPrice,
-        maxPrice,
-      } = req.query as CourseFilters;
+      const page = String(req.query.page || '1');
+      const limit = String(req.query.limit || '12');
+      const search = req.query.search ? String(req.query.search) : undefined;
+      const category = req.query.category ? String(req.query.category) : undefined;
+      const level = req.query.level ? String(req.query.level) : undefined;
+      const sortBy = String(req.query.sortBy || 'createdAt');
+      const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || 'desc';
 
       const pageNum = parseInt(page);
       const limitNum = parseInt(limit);
       const skip = (pageNum - 1) * limitNum;
 
-      const where: Prisma.CourseWhereInput = {
+      const where: any = {
         status: 'PUBLISHED',
         ...(search && {
           OR: [
@@ -33,14 +28,6 @@ export class CourseController {
         }),
         ...(category && { category }),
         ...(level && { level }),
-        ...(minPrice || maxPrice
-          ? {
-              price: {
-                ...(minPrice && { gte: parseFloat(minPrice) }),
-                ...(maxPrice && { lte: parseFloat(maxPrice) }),
-              },
-            }
-          : {}),
       };
 
       const [courses, total] = await Promise.all([
@@ -75,8 +62,9 @@ export class CourseController {
 
   static async getById(req: Request, res: Response): Promise<void> {
     try {
+      const id = String(req.params.id);
       const course = await prisma.course.findUnique({
-        where: { id: req.params.id },
+        where: { id },
         include: {
           instructor: {
             select: { id: true, name: true, avatar: true, bio: true },
@@ -90,9 +78,6 @@ export class CourseController {
                   id: true,
                   title: true,
                   description: true,
-                  content: true,
-                  videoUrl: true,
-                  hlsUrl: true,
                   duration: true,
                   order: true,
                   type: true,
@@ -155,7 +140,7 @@ export class CourseController {
 
   static async update(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { title, description, price, category, level, status, thumbnail } = req.body;
 
       const course = await prisma.course.findUnique({ where: { id } });
@@ -173,9 +158,7 @@ export class CourseController {
         where: { id },
         data: { title, description, price, category, level, status, thumbnail },
         include: {
-          instructor: {
-            select: { id: true, name: true, avatar: true },
-          },
+          instructor: { select: { id: true, name: true, avatar: true } },
         },
       });
 
@@ -188,7 +171,7 @@ export class CourseController {
 
   static async delete(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
 
       const course = await prisma.course.findUnique({ where: { id } });
       if (!course) {
@@ -230,7 +213,7 @@ export class CourseController {
 
   static async addModule(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { id } = req.params;
+      const id = String(req.params.id);
       const { title } = req.body;
 
       const course = await prisma.course.findUnique({
@@ -248,10 +231,11 @@ export class CourseController {
         return;
       }
 
+      const moduleCount = course._count.modules;
       const module = await prisma.module.create({
         data: {
           title,
-          order: course._count.modules + 1,
+          order: moduleCount + 1,
           courseId: id,
         },
       });
@@ -265,7 +249,7 @@ export class CourseController {
 
   static async addLesson(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { moduleId } = req.params;
+      const moduleId = String(req.params.moduleId);
       const { title, description, type, content } = req.body;
 
       const module = await prisma.module.findUnique({
@@ -306,7 +290,7 @@ export class CourseController {
 
   static async uploadVideo(req: AuthRequest, res: Response): Promise<void> {
     try {
-      const { lessonId } = req.params;
+      const lessonId = String(req.params.lessonId);
       const file = req.file;
 
       if (!file) {
@@ -329,16 +313,11 @@ export class CourseController {
         return;
       }
 
-      // Store local path for now; in production, would upload to S3 and queue FFmpeg job
       const videoUrl = `/uploads/${file.filename}`;
-
       const updated = await prisma.lesson.update({
         where: { id: lessonId },
         data: { videoUrl },
       });
-
-      // In production: Add BullMQ job for FFmpeg transcoding
-      // await videoQueue.add('transcode', { lessonId, filePath: file.path });
 
       sendSuccess(res, updated, 'Video uploaded successfully.');
     } catch (error) {
