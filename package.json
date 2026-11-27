@@ -1,0 +1,21 @@
+{
+  "name": "jira-saas-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-Tenant SaaS Project Management Platform (Jira Clone)",
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "dev:server": "npm run dev --workspace=server",
+    "dev:client": "npm run dev --workspace=client",
+    "build": "npm run build --workspace=server && npm run build --workspace=client",
+    "test": "npm run test --workspace=server",
+    "seed": "npm run seed --workspace=server"
+  },
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

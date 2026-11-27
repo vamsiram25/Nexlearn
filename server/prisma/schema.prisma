@@ -1,0 +1,268 @@
+// Prisma Schema supporting both PostgreSQL and SQLite
+// In production/Docker: DATABASE_URL="postgresql://postgres:postgres@postgres:5432/jira_saas?schema=public"
+// In local dev/test: DATABASE_URL="file:./dev.db"
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id                     String            @id @default(uuid())
+  name                   String
+  slug                   String            @unique
+  plan                   String            @default("FREE") // FREE, PRO, ENTERPRISE
+  stripeCustomerId       String?
+  stripeSubscriptionId   String?
+  subscriptionStatus     String            @default("ACTIVE") // ACTIVE, TRIALING, PAST_DUE, CANCELED
+  subscriptionExpiresAt  DateTime?
+  maxProjects            Int               @default(3)
+  maxMembers             Int               @default(5)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  members                WorkspaceMember[]
+  projects               Project[]
+  boards                 Board[]
+  sprints                Sprint[]
+  issues                 Issue[]
+  comments               Comment[]
+  attachments            Attachment[]
+  auditLogs              AuditLog[]
+  webhooks               Webhook[]
+  backgroundJobs         BackgroundJob[]
+}
+
+model User {
+  id            String            @id @default(uuid())
+  email         String            @unique
+  passwordHash  String
+  name          String
+  avatarUrl     String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  memberships   WorkspaceMember[]
+  reportedIssues Issue[]          @relation("IssueReporter")
+  assignedIssues Issue[]          @relation("IssueAssignee")
+  comments      Comment[]
+  attachments   Attachment[]
+}
+
+model WorkspaceMember {
+  id          String     @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        String     @default("MEMBER") // OWNER, ADMIN, MEMBER, VIEWER
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
+}
+
+model Project {
+  id          String     @id @default(uuid())
+  workspaceId String
+  name        String
+  key         String     // e.g. "PRJ"
+  description String?
+  leadId      String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  boards      Board[]
+  sprints     Sprint[]
+  issues      Issue[]
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId])
+}
+
+model Board {
+  id          String     @id @default(uuid())
+  workspaceId String
+  projectId   String
+  name        String
+  type        String     @default("KANBAN") // KANBAN, SCRUM
+  columns     String     @default("[{\"id\":\"backlog\",\"name\":\"Backlog\"},{\"id\":\"todo\",\"name\":\"To Do\"},{\"id\":\"in_progress\",\"name\":\"In Progress\"},{\"id\":\"in_review\",\"name\":\"In Review\"},{\"id\":\"done\",\"name\":\"Done\"}]")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues      Issue[]
+
+  @@index([workspaceId])
+  @@index([projectId])
+}
+
+model Sprint {
+  id          String     @id @default(uuid())
+  workspaceId String
+  projectId   String
+  name        String
+  goal        String?
+  status      String     @default("PLANNED") // PLANNED, ACTIVE, COMPLETED
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues      Issue[]
+
+  @@index([workspaceId])
+  @@index([projectId])
+}
+
+model Issue {
+  id          String     @id @default(uuid())
+  workspaceId String
+  projectId   String
+  boardId     String?
+  sprintId    String?
+  key         String     // e.g. "PRJ-1"
+  title       String
+  description String?
+  type        String     @default("TASK") // STORY, TASK, BUG, EPIC
+  status      String     @default("TODO") // BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE
+  priority    String     @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  storyPoints Int?
+  order       Float      @default(0.0)
+  reporterId  String
+  assigneeId  String?
+  dueDate     DateTime?
+  customFields String?   // JSON object for extensible attributes
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  board       Board?     @relation(fields: [boardId], references: [id], onDelete: SetNull)
+  sprint      Sprint?    @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  reporter    User       @relation("IssueReporter", fields: [reporterId], references: [id])
+  assignee    User?      @relation("IssueAssignee", fields: [assigneeId], references: [id])
+  comments    Comment[]
+  attachments Attachment[]
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId])
+  @@index([projectId])
+  @@index([sprintId])
+  @@index([boardId])
+  @@index([status])
+}
+
+model Comment {
+  id          String     @id @default(uuid())
+  workspaceId String
+  issueId     String
+  userId      String
+  content     String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issue       Issue      @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([issueId])
+}
+
+model Attachment {
+  id           String     @id @default(uuid())
+  workspaceId  String
+  issueId      String
+  userId       String
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  url          String
+  createdAt    DateTime   @default(now())
+
+  workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issue        Issue      @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([issueId])
+}
+
+model AuditLog {
+  id          String     @id @default(uuid())
+  workspaceId String
+  userId      String?
+  action      String     // ISSUE_CREATED, STATUS_UPDATED, SPRINT_STARTED, MEMBER_INVITED, etc.
+  entityType  String     // ISSUE, SPRINT, PROJECT, WORKSPACE, BILLING
+  entityId    String
+  details     String     // JSON description of changes
+  createdAt   DateTime   @default(now())
+
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([entityType, entityId])
+}
+
+model Webhook {
+  id          String            @id @default(uuid())
+  workspaceId String
+  url         String
+  secret      String
+  events      String            @default("issue.created,issue.updated,issue.deleted,sprint.started,sprint.completed")
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries  WebhookDelivery[]
+
+  @@index([workspaceId])
+}
+
+model WebhookDelivery {
+  id         String    @id @default(uuid())
+  webhookId  String
+  event      String
+  payload    String
+  statusCode Int?
+  status     String    @default("PENDING") // SUCCESS, FAILED, PENDING
+  error      String?
+  createdAt  DateTime  @default(now())
+
+  webhook    Webhook   @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId])
+}
+
+model BackgroundJob {
+  id          String    @id @default(uuid())
+  workspaceId String?
+  type        String    // SEND_NOTIFICATION, GENERATE_REPORT, DISPATCH_WEBHOOK
+  payload     String    // JSON parameters
+  status      String    @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  lastError   String?
+  scheduledAt DateTime  @default(now())
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([scheduledAt])
+}

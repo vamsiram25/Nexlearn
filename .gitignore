@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.local
+.DS_Store
+*.db
+*.db-journal
+uploads/*
+!uploads/.gitkeep
+client/node_modules/
+server/node_modules/
+client/dist/
+server/dist/
+coverage/
+.vitest/
