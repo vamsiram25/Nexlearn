@@ -195,7 +195,7 @@ export default function Layout({ children }: LayoutProps) {
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-1.5 leading-none">
-                    <span className="font-extrabold text-xl tracking-tight text-gray-900">
+                    <span className="font-bold text-2xl tracking-wider text-gray-900 font-cowtail">
                       Nex<span className="text-primary-600">Learn</span>
                     </span>
                     <span className="bg-primary-50 text-primary-700 text-[10px] font-bold px-1.5 py-0.5 rounded border border-primary-100 uppercase tracking-wide">

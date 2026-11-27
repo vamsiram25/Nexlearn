@@ -10,44 +10,74 @@ const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'];
 
 function CourseCard({ course }: { course: Course }) {
   const gradients = [
-    'from-blue-400 to-blue-700',
-    'from-purple-400 to-purple-700',
-    'from-green-400 to-green-700',
-    'from-orange-400 to-orange-700',
-    'from-pink-400 to-pink-700',
-    'from-teal-400 to-teal-700',
+    'from-primary-950 via-primary-900 to-primary-800',
+    'from-primary-900 via-maroon-800 to-rose-950',
+    'from-primary-950 via-primary-850 to-maroon-700',
+    'from-maroon-900 via-primary-800 to-primary-950',
+    'from-primary-800 via-rose-900 to-primary-950',
   ];
   const grad = gradients[course.title.length % gradients.length];
 
   return (
-    <Link to={`/courses/${course.id}`} className="card overflow-hidden block group">
-      <div className={`h-36 bg-gradient-to-br ${grad} flex items-center justify-center`}>
-        <BookOpen className="w-12 h-12 text-white/60 group-hover:scale-110 transition-transform" />
+    <Link
+      to={`/courses/${course.id}`}
+      className="group relative bg-white rounded-2xl overflow-hidden border border-gray-100 hover:border-primary-400 shadow-sm hover:shadow-2xl hover:shadow-primary-950/20 transition-all duration-300 hover:-translate-y-2 flex flex-col justify-between"
+    >
+      <div>
+        {/* Banner with Hover Effects */}
+        <div className={`relative h-44 bg-gradient-to-br ${grad} flex items-center justify-center overflow-hidden p-4`}>
+          {/* Subtle light bubble that expands on hover */}
+          <div className="absolute -right-8 -bottom-8 w-28 h-28 bg-white/10 rounded-full blur-lg group-hover:scale-150 transition-transform duration-500 pointer-events-none" />
+
+          <BookOpen className="w-14 h-14 text-white/50 group-hover:text-white/80 group-hover:scale-110 transition-all duration-500" />
+
+          {/* Floating Play Icon badge on Hover */}
+          <div className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white group-hover:bg-white group-hover:text-primary-900 group-hover:scale-110 transition-all duration-300 shadow-md">
+            <span className="text-xs font-bold">▶</span>
+          </div>
+
+          {/* Top Maroon indicator bar */}
+          <div className="absolute top-0 left-0 right-0 h-1 bg-primary-800 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        </div>
+
+        <div className="p-5">
+          <div className="flex items-center gap-2 mb-2.5">
+            {course.level && (
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-100 text-primary-800 border border-primary-200/50">
+                {course.level}
+              </span>
+            )}
+            {course.category && (
+              <span className="text-xs font-medium text-gray-500 truncate">{course.category}</span>
+            )}
+          </div>
+
+          <h3 className="font-bold text-gray-900 mb-1.5 line-clamp-2 leading-snug text-base group-hover:text-primary-800 transition-colors">
+            {course.title}
+          </h3>
+
+          <div className="flex items-center gap-2.5 mt-3 mb-4">
+            <div className="w-7 h-7 rounded-full bg-primary-100 text-primary-800 flex items-center justify-center text-xs font-bold border border-primary-200">
+              {course.instructor?.name?.[0] || 'I'}
+            </div>
+            <span className="text-xs font-medium text-gray-600 truncate">{course.instructor?.name || 'Expert Instructor'}</span>
+          </div>
+        </div>
       </div>
-      <div className="p-4">
-        <div className="flex items-center gap-2 mb-2">
-          {course.level && (
-            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-primary-100 text-primary-700">{course.level}</span>
-          )}
-          {course.category && (
-            <span className="text-xs text-gray-500 truncate">{course.category}</span>
-          )}
+
+      <div className="px-5 pb-5 pt-3 border-t border-gray-100 flex items-center justify-between">
+        <div className="flex items-center gap-3 text-xs text-gray-500">
+          <span className="flex items-center gap-1">
+            <Users className="w-3.5 h-3.5 text-primary-700" />
+            {course._count?.enrollments ?? 0}
+          </span>
+          <span className="flex items-center gap-1">
+            <Layers className="w-3.5 h-3.5 text-primary-700" />
+            {course._count?.modules ?? 0} mods
+          </span>
         </div>
-        <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2 leading-snug">{course.title}</h3>
-        <div className="flex items-center gap-2 mt-2 mb-3">
-          <div className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-xs font-medium text-gray-600">
-            {course.instructor?.name?.[0]}
-          </div>
-          <span className="text-sm text-gray-500 truncate">{course.instructor?.name}</span>
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3 text-xs text-gray-500">
-            <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{course._count?.enrollments ?? 0}</span>
-            <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5" />{course._count?.modules ?? 0} modules</span>
-          </div>
-          <div className="font-bold text-primary-600">
-            {Number(course.price) === 0 ? 'Free' : `$${Number(course.price).toFixed(2)}`}
-          </div>
+        <div className="font-black text-primary-900 text-lg font-sans">
+          {Number(course.price) === 0 ? 'Free' : `$${Number(course.price).toFixed(2)}`}
         </div>
       </div>
     </Link>
